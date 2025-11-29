@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>台灣精確時間 — 電子鐘</title>
+  <style>
+    :root{
+      --bg1:#0f172a; --bg2:#0b1220; --glass: rgba(255,255,255,0.06);
+      --accent: #00e6a8; --muted: rgba(255,255,255,0.7);
+      --card-radius:16px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%; margin:0;}
+    body{
+      display:flex; align-items:center; justify-content:center; background: linear-gradient(135deg,var(--bg1),var(--bg2)); color:white;
+      -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+    }
+    .card{
+      width:min(920px,95%); background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      padding:28px; border-radius:var(--card-radius); box-shadow: 0 8px 30px rgba(2,6,23,0.6); backdrop-filter: blur(8px);
+      display:grid; grid-template-columns: 1fr 280px; gap:20px; align-items:center;
+    }
+    .clock{
+      display:flex; flex-direction:column; gap:10px;
+    }
+    .time{
+      font-weight:700; font-size:88px; line-height:0.9; letter-spacing: -3px; font-variant-numeric: tabular-nums;
+    }
+    .ampm{font-size:20px; opacity:0.9; margin-left:6px; vertical-align:super}
+    .date{color:var(--muted); font-size:18px}
+    .meta{display:flex; gap:12px; align-items:center; color:var(--muted); font-size:14px}
+    .controls{background:var(--glass); padding:14px; border-radius:12px; display:flex; flex-direction:column; gap:12px}
+    .btn{background:transparent; border:1px solid rgba(255,255,255,0.08); padding:8px 10px; border-radius:10px; color:var(--muted); cursor:pointer}
+    .btn.active{border-color:var(--accent); color:var(--accent)}
+    .small{font-size:12px}
+    .tz-note{font-size:13px; color:var(--muted)}
+    .footer{font-size:13px; color:var(--muted); margin-top:6px}
+    @media (max-width:760px){
+      .card{grid-template-columns:1fr; padding:18px}
+      .time{font-size:56px}
+    }
+  </style>
+</head>
+<body>
+  <div class="card" role="application" aria-label="台灣精確時間電子鐘">
+    <div class="clock">
+      <div style="display:flex;align-items:baseline;gap:8px;">
+        <div id="time" class="time" aria-live="polite">--:--:--</div>
+        <div id="ampm" class="ampm" hidden>AM</div>
+      </div>
+      <div id="date" class="date">----</div>
+      <div class="meta">
+        <div class="tz-note">時區：Asia/Taipei（台北時間）</div>
+        <div class="tz-note">同步來源：使用本機系統時間計算，不需網路。</div>
+      </div>
+    </div>
+
+    <div class="controls" aria-hidden="false">
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <div style="font-weight:600">設定</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="toggle-12-24" class="btn">切換 12/24 小時</button>
+          <button id="toggle-ms" class="btn">顯示毫秒</button>
+          <button id="copy-html" class="btn">複製為獨立 HTML 檔</button>
+        </div>
+      </div>
+      <div class="footer">提示：程式以 UTC 為基準，將自動轉換為台灣時間（UTC+8）。若想要更高精準度（網路原子時鐘），可連線 NTP 或時間 API。</div>
+    </div>
+  </div>
+
+  <script>
+    // Taiwan Digital Clock — single file, no external libs
+    (function(){
+      const timeEl = document.getElementById('time');
+      const dateEl = document.getElementById('date');
+      const ampmEl = document.getElementById('ampm');
+      const btn12 = document.getElementById('toggle-12-24');
+      const btnMs = document.getElementById('toggle-ms');
+      const btnCopy = document.getElementById('copy-html');
+
+      let use12 = false;
+      let showMs = false;
+
+      function pad(n, d=2){ return String(n).padStart(d,'0'); }
+
+      // Compute Taipei time from local system clock robustly (handles user's timezone)
+      function getTaipeiDateFromSystem(){
+        const nowLocal = new Date();
+        const utcMillis = nowLocal.getTime() + (nowLocal.getTimezoneOffset()*60000);
+        const taipeiOffset = 8 * 60 * 60000; // UTC+8 (Taiwan, no DST)
+        return new Date(utcMillis + taipeiOffset);
+      }
+
+      function updateClock(){
+        const t = getTaipeiDateFromSystem();
+        let hours = t.getHours();
+        const minutes = t.getMinutes();
+        const seconds = t.getSeconds();
+        const ms = t.getMilliseconds();
+
+        let displayHour = hours;
+        if(use12){
+          const am = hours < 12 ? 'AM' : 'PM';
+          ampmEl.hidden = false;
+          ampmEl.textContent = am;
+          displayHour = hours % 12 || 12;
+        } else {
+          ampmEl.hidden = true;
+        }
+
+        const hh = pad(displayHour, use12?2:2);
+        const mm = pad(minutes);
+        const ss = pad(seconds);
+        const mss = pad(ms,3);
+
+        timeEl.textContent = showMs ? `${hh}:${mm}:${ss}.${mss}` : `${hh}:${mm}:${ss}`;
+
+        const options = { weekday:'short', year:'numeric', month:'short', day:'numeric' };
+        // We only use the t Date to build a simple date string in local language (zh-Hant)
+        const dateStr = t.toLocaleDateString('zh-Hant-TW', { weekday:'short', year:'numeric', month:'numeric', day:'numeric' });
+        dateEl.textContent = dateStr;
+
+        // Align next update to either next 1s or next 100ms for smooth ms display
+        const targetInterval = showMs ? 100 : 1000;
+        const delay = targetInterval - (ms % targetInterval);
+        setTimeout(updateClock, delay);
+      }
+
+      // Toggle handlers
+      btn12.addEventListener('click', ()=>{
+        use12 = !use12;
+        btn12.classList.toggle('active', use12);
+        btn12.textContent = use12 ? '目前：12 小時制' : '目前：24 小時制';
+      });
+
+      btnMs.addEventListener('click', ()=>{
+        showMs = !showMs;
+        btnMs.classList.toggle('active', showMs);
+        btnMs.textContent = showMs ? '顯示毫秒（開）' : '顯示毫秒（關）';
+      });
+
+      btnCopy.addEventListener('click', async ()=>{
+        try{
+          // Create a downloadable HTML blob of the current document
+          const html = `<!doctype html>` + document.documentElement.outerHTML;
+          await navigator.clipboard.writeText(html);
+          btnCopy.textContent = '已複製到剪貼簿！可另存為 .html';
+          setTimeout(()=> btnCopy.textContent = '複製為獨立 HTML 檔', 2200);
+        } catch(e){
+          btnCopy.textContent = '複製失敗（瀏覽器限制）';
+          setTimeout(()=> btnCopy.textContent = '複製為獨立 HTML 檔', 2200);
+        }
+      });
+
+      // kick off
+      updateClock();
+
+      // Accessibility: allow keyboard toggles
+      btn12.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key===' ') { e.preventDefault(); btn12.click(); } });
+      btnMs.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key===' ') { e.preventDefault(); btnMs.click(); } });
+      btnCopy.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key===' ') { e.preventDefault(); btnCopy.click(); } });
+
+    })();
+  </script>
+</body>
+</html>
